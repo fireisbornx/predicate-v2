@@ -24,8 +24,12 @@ if (!API_KEY || !VERIFICATION_HASH) {
 }
 
 const randomAddress = () => '0x' + randomBytes(20).toString('hex');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const callAttestation = async (from) => {
+const DELAY_MS = 1500;
+const RETRY_BACKOFF_MS = 3000;
+
+const callAttestation = async (from, { retryOn429 = true } = {}) => {
   const res = await fetch(ENDPOINT, {
     method: 'POST',
     headers: {
@@ -39,6 +43,10 @@ const callAttestation = async (from) => {
     }),
   });
   const body = await res.json();
+  if (res.status === 429 && retryOn429) {
+    await sleep(RETRY_BACKOFF_MS);
+    return callAttestation(from, { retryOn429: false });
+  }
   return { status: res.status, body };
 };
 
@@ -49,6 +57,7 @@ let firstSample = null;
 
 for (let i = 0; i < N; i++) {
   const from = randomAddress();
+  if (i > 0) await sleep(DELAY_MS);
   try {
     const { status, body } = await callAttestation(from);
     if (status !== 200) {
