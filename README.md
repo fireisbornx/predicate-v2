@@ -19,6 +19,8 @@ node test-policy.mjs
 
 Expected: roughly 8/10 compliant. N=10 has high variance (±30% is normal) — the goal is to confirm the API call works and results vary, not to tightly measure the rate. N is kept small because the API may be metered.
 
+**Observed result:** 8/10 compliant (80%) on one run. The API was seen to return HTTP 429 on bursts of ~8+ unthrottled calls, so the script throttles 1.5s between calls and retries once after 3s on 429.
+
 ## Phase 2 — Sepolia
 
 ### Install + build
@@ -56,10 +58,37 @@ forge script script/Deploy.s.sol --rpc-url "$SEPOLIA_RPC_URL" --broadcast
 
 Add `VAULT_ADDRESS=0xddaD46c683A2087389b1B387901D336EF8C947f2` to `.env` for the end-to-end script below.
 
-### Next: dashboard registration
+### Dashboard registration (manual)
 
-Go to `app.predicate.io`, add the Vault address above to the project, selecting network = **Sepolia**. This links the contract to the Test Policy so the API will resolve it when we call with `to: <vault>`.
+Go to `app.predicate.io`, add the Vault address above to the project, selecting network = **Sepolia**. This links the contract to the Test Policy so the API resolves it when called with `to: <vault>`.
 
-### End-to-end deposit script (upcoming)
+### End-to-end deposit script
 
-Script that fetches an attestation for the Vault and calls `deposit()` onchain — to be added once the dashboard registration is confirmed.
+`deposit.mjs` runs N=5 iterations, each fetching an attestation (`to: VAULT_ADDRESS, from: deployer, chain: "sepolia"`) and, if `is_compliant`, submitting `Vault.deposit(attestation)` with 0.0001 ETH via viem.
+
+```sh
+node deposit.mjs
+```
+
+Successful deposits confirm the full stack end-to-end: the Predicate Registry validates the ECDSA signature, verifies the attester is registered, checks UUID non-reuse, and matches the on-chain `Statement` (msgSender, target, policy, expiration, uuid) against what the attester signed.
+
+### Replay / negative test
+
+`test-replay.mjs` fetches one compliant attestation, deposits once (success), then simulates a second deposit with the **same** attestation. The replay reverts with:
+
+```
+Predicate.validateAttestation: statement UUID already used
+```
+
+This confirms the Registry's UUID-based replay protection is active.
+
+```sh
+node test-replay.mjs
+```
+
+## Results
+
+- **Phase 1:** 8/10 compliant (80%) — matches policy name.
+- **Phase 2 deploy:** Vault deployed at `0xddaD46c683A2087389b1B387901D336EF8C947f2` on Sepolia (block 10701841). Constructor correctly registered the policy with the Registry (`getPolicyID()` returns the expected managed-policy hash).
+- **Phase 2 deposits:** compliant responses produce confirmed on-chain deposits; non-compliant responses are correctly skipped (or would revert on-chain with `"Unauthorized"`).
+- **Replay protection:** same-UUID replay reverts with `"Predicate.validateAttestation: statement UUID already used"`.
