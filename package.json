@@ -1,0 +1,9 @@
+{
+  "name": "predicate-v2-test",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:policy": "node test-policy.mjs"
+  }
+}
