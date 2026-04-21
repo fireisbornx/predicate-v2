@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:policy": "node test-policy.mjs"
+    "test:policy": "node test-policy.mjs",
+    "deposit": "node deposit.mjs"
+  },
+  "dependencies": {
+    "viem": "^2.48.2"
   }
 }
