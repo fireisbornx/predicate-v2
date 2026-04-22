@@ -101,7 +101,7 @@ const txHash = await walletClient.writeContract({
   address: VAULT_ADDRESS,
   abi: vaultAbi,
   functionName: 'deposit',
-  args: [attestation],
+  args: [RECIPIENT, attestation],
   value: DEPOSIT_AMOUNT,
 });
 const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
