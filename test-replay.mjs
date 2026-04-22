@@ -1,9 +1,12 @@
 import { readFileSync } from 'node:fs';
 import {
+  concat,
   createPublicClient,
   createWalletClient,
+  encodeAbiParameters,
   http,
   parseEther,
+  toFunctionSelector,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { sepolia } from 'viem/chains';
@@ -21,6 +24,13 @@ const DEPOSIT_AMOUNT = parseEther('0.0001');
 const ENDPOINT = 'https://api.predicate.io/v2/attestation';
 const MAX_FETCH_ATTEMPTS = 5;
 
+const RECIPIENT =
+  '0x000000000000000000000000000000000000000000000000000000000000000a';
+const DEPOSIT_DATA = concat([
+  toFunctionSelector('deposit(bytes32)'),
+  encodeAbiParameters([{ type: 'bytes32' }], [RECIPIENT]),
+]);
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const vaultAbi = [
@@ -29,6 +39,7 @@ const vaultAbi = [
     type: 'function',
     stateMutability: 'payable',
     inputs: [
+      { name: '_recipient', type: 'bytes32' },
       {
         name: '_attestation',
         type: 'tuple',
@@ -52,7 +63,13 @@ const fetchAttestation = async () => {
   const res = await fetch(ENDPOINT, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-api-key': PREDICATE_API_KEY },
-    body: JSON.stringify({ to: VAULT_ADDRESS, from: account.address, chain: 'sepolia' }),
+    body: JSON.stringify({
+      to: VAULT_ADDRESS,
+      from: account.address,
+      data: DEPOSIT_DATA,
+      msg_value: DEPOSIT_AMOUNT.toString(),
+      chain: 'sepolia',
+    }),
   });
   return { status: res.status, body: await res.json() };
 };
@@ -97,7 +114,7 @@ try {
     address: VAULT_ADDRESS,
     abi: vaultAbi,
     functionName: 'deposit',
-    args: [attestation],
+    args: [RECIPIENT, attestation],
     value: DEPOSIT_AMOUNT,
   });
   console.log('   ❌ UNEXPECTED: simulation did not revert');

@@ -1,10 +1,13 @@
 import { readFileSync } from 'node:fs';
 import {
+  concat,
   createPublicClient,
   createWalletClient,
+  encodeAbiParameters,
   formatEther,
   http,
   parseEther,
+  toFunctionSelector,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { sepolia } from 'viem/chains';
@@ -39,6 +42,20 @@ const DELAY_MS = 1500;
 const RETRY_BACKOFF_MS = 3000;
 const ENDPOINT = 'https://api.predicate.io/v2/attestation';
 
+// Fixed test recipient (any bytes32). Must match what we send to the API and
+// pass to the contract — Predicate's attester signs over (selector + recipient)
+// inside the Statement, and the on-chain Vault rebuilds the same bytes.
+const RECIPIENT =
+  '0x000000000000000000000000000000000000000000000000000000000000000a';
+
+// abi.encodeWithSignature("deposit(bytes32)", RECIPIENT) — the canonical
+// encodedSigAndArgs the Vault uses internally during _authorizeTransaction.
+// This is what the Predicate API needs in its `data` field.
+const DEPOSIT_DATA = concat([
+  toFunctionSelector('deposit(bytes32)'),
+  encodeAbiParameters([{ type: 'bytes32' }], [RECIPIENT]),
+]);
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const vaultAbi = [
@@ -47,6 +64,7 @@ const vaultAbi = [
     type: 'function',
     stateMutability: 'payable',
     inputs: [
+      { name: '_recipient', type: 'bytes32' },
       {
         name: '_attestation',
         type: 'tuple',
@@ -83,6 +101,8 @@ const fetchAttestation = async (from, { retryOn429 = true } = {}) => {
     body: JSON.stringify({
       to: VAULT_ADDRESS,
       from,
+      data: DEPOSIT_DATA,
+      msg_value: DEPOSIT_AMOUNT.toString(),
       chain: 'sepolia',
     }),
   });
@@ -140,7 +160,7 @@ for (let i = 0; i < N; i++) {
       address: VAULT_ADDRESS,
       abi: vaultAbi,
       functionName: 'deposit',
-      args: [attestation],
+      args: [RECIPIENT, attestation],
       value: DEPOSIT_AMOUNT,
     });
     console.log(`${tag}   tx submitted: ${txHash}`);
